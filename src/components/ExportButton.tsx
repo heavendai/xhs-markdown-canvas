@@ -18,11 +18,36 @@ export const ExportButton: React.FC = () => {
         return;
       }
 
+      // 预加载所有外部图片为base64
+      const images = element.querySelectorAll('img');
+      const imagePromises = Array.from(images).map(async (img) => {
+        if (img.src && !img.src.startsWith('data:')) {
+          try {
+            const response = await fetch(img.src);
+            const blob = await response.blob();
+            const reader = new FileReader();
+            return new Promise((resolve) => {
+              reader.onloadend = () => {
+                img.src = reader.result as string;
+                resolve(true);
+              };
+              reader.readAsDataURL(blob);
+            });
+          } catch (error) {
+            console.warn('Failed to load image:', img.src, error);
+            return Promise.resolve(false);
+          }
+        }
+        return Promise.resolve(true);
+      });
+
+      await Promise.all(imagePromises);
+
       // 创建高质量截图
       const canvas = await html2canvas(element, {
         useCORS: true,
-        allowTaint: false,
-        scale: 2, // 提高图片质量
+        allowTaint: true,
+        scale: 2,
         backgroundColor: null,
         width: 400,
         height: element.scrollHeight,
