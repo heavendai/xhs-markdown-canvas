@@ -18,46 +18,35 @@ export const ExportButton: React.FC = () => {
         return;
       }
 
-      // 将跨域/HTTP图片安全地内联为 dataURL（支持 HTTPS 升级与 CORS 代理回退）
-      const toProxyURL = (url: string) => {
-        try {
-          const u = new URL(url.startsWith('http') ? url : `https:${url}`);
-          const hostAndPath = `${u.host}${u.pathname}${u.search}`;
-          return `https://images.weserv.nl/?url=${encodeURIComponent(hostAndPath)}&output=png`;
-        } catch {
-          return url;
-        }
-      };
+      // 使用后端代理来获取图片
+      const PROXY_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/image-proxy`;
 
       const loadImageToDataURL = async (src: string): Promise<string> => {
-        const tryLoad = (url: string) =>
-          new Promise<string>((resolve, reject) => {
-            const imgEl = new Image();
-            imgEl.crossOrigin = 'anonymous';
-            imgEl.onload = () => {
-              try {
-                const c = document.createElement('canvas');
-                c.width = imgEl.naturalWidth;
-                c.height = imgEl.naturalHeight;
-                const ctx = c.getContext('2d');
-                if (!ctx) return reject(new Error('Canvas context missing'));
-                ctx.drawImage(imgEl, 0, 0);
-                resolve(c.toDataURL('image/png'));
-              } catch (e) {
-                reject(e);
-              }
-            };
-            imgEl.onerror = reject;
-            imgEl.src = url;
-          });
-
-        const httpsUrl = src.startsWith('http://') ? src.replace(/^http:\/\//i, 'https://') : src;
-        try {
-          return await tryLoad(httpsUrl);
-        } catch (e1) {
-          // 回退到 CORS 图片代理
-          return await tryLoad(toProxyURL(httpsUrl));
-        }
+        return new Promise((resolve, reject) => {
+          const imgEl = new Image();
+          imgEl.crossOrigin = 'anonymous';
+          imgEl.onload = () => {
+            try {
+              const c = document.createElement('canvas');
+              c.width = imgEl.naturalWidth;
+              c.height = imgEl.naturalHeight;
+              const ctx = c.getContext('2d');
+              if (!ctx) return reject(new Error('Canvas context missing'));
+              ctx.drawImage(imgEl, 0, 0);
+              resolve(c.toDataURL('image/png'));
+            } catch (e) {
+              reject(e);
+            }
+          };
+          imgEl.onerror = reject;
+          
+          // 如果是外部 URL，使用后端代理
+          if (src.startsWith('http://') || src.startsWith('https://')) {
+            imgEl.src = `${PROXY_URL}?url=${encodeURIComponent(src)}`;
+          } else {
+            imgEl.src = src;
+          }
+        });
       };
 
       const images = element.querySelectorAll('img');
